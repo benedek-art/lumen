@@ -539,24 +539,28 @@ public struct LookSubset: Codable, Equatable, Sendable {
                              roughness: Num.mix(base.roughness, carried.roughness, t))
     }
 
-    /// Creative halftone, part of the way. Mode and shape are categorical and land
-    /// whole, as the look's; the numbers walk out of the defaults, and a frame whose
-    /// look carries no screen fades its own out through Amount.
+    /// Creative halftone, part of the way. The switch, mode, ink, paper and shape are
+    /// categorical and land whole, as the look's; the numbers walk out of the frame's
+    /// own (or the defaults), and the print fades in through Mix — so a look landing at
+    /// 40% is 40% of a print, not a print at 40% of its size.
     private static func blendedHalftone(from own: CreativeHalftone?,
                                         toward carried: CreativeHalftone?,
                                         t: Double) -> CreativeHalftone? {
-        guard let carried else {
+        guard let carried, !carried.isIdentity else {
             guard var fading = own else { return nil }
             fading.amount = Num.mix(fading.amount, 0, t)
             return fading
         }
         let base = own ?? CreativeHalftone()
-        return CreativeHalftone(amount: Num.mix(base.amount, carried.amount, t),
-                                mode: carried.mode, shape: carried.shape,
-                                size: Num.mix(base.size, carried.size, t),
-                                angle: Num.mix(base.angle, carried.angle, t),
-                                softness: Num.mix(base.softness, carried.softness, t),
-                                texture: Num.mix(base.texture, carried.texture, t))
+        let baseMix = base.isIdentity ? 0 : base.amount
+        var out = carried
+        out.amount = Num.mix(baseMix, carried.amount, t)
+        out.size = Num.mix(base.size, carried.size, t)
+        out.angle = Num.mix(base.angle, carried.angle, t)
+        out.contrast = Num.mix(base.contrast, carried.contrast, t)
+        out.softness = Num.mix(base.softness, carried.softness, t)
+        out.texture = Num.mix(base.texture, carried.texture, t)
+        return out
     }
 
     /// The display transform, part of the way — which is mostly "not at all", and the

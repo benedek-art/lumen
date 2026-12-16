@@ -13,11 +13,13 @@
 // the screen is the same fraction of the picture at every render size, and the kernel
 // receives the same affine map `RenderGraph.grainPlate` takes.
 //
-// TONE is exact by construction. Each shape's inked area as a function of its size is
-// solved in closed form (Round's past the merge point by four Newton steps), so a cell
-// covered to fraction `a` averages to `1 − a` of paper white. Mono screens luminance in
-// linear light; CMYK separates in linear sRGB with full grey-component replacement and
-// recombines multiplicatively, which is what overprinted transparent inks do.
+// TONE. Each shape's inked area as a function of its size is solved in closed form
+// (Round's past the merge point by four Newton steps), and the area is cut from
+// PERCEIVED lightness — the sRGB curve — through the contrast curve. Mono is two
+// colours, ink and paper, with the area solved between their lightnesses; CMYK
+// separates in encoded sRGB with full grey-component replacement and prints the inks
+// multiplicatively on the paper in linear light, which is what overprinted transparent
+// inks do.
 //
 // TEXTURE is four imperfections, all frame-anchored value noise from the grain's own
 // lattice hash (integer arithmetic below 2^24, so exact in float32 and in Double):
@@ -40,6 +42,17 @@ public struct HalftoneScreen: Equatable, Sendable {
     public let softCells: Double       // edge blur width, in cells
     public let texture: Double         // 0…1
     public let white: Double           // display white the picture is formed to
+    /// The contrast curve's slope at mid-grey, `2^(2·contrast/100)`: 0.25…4.
+    public let contrastGain: Double
+    /// Mono: ink and paper in the WORKING space, linear, relative to white.
+    public let inkWorking: RGB
+    public let paperWorking: RGB
+    /// CMYK: the paper in linear display (sRGB-primaries) space.
+    public let paperDisplay: RGB
+    /// Perceived lightness of paper and ink — the two ends the dot area is solved
+    /// between.
+    public let paperLightness: Double
+    public let inkLightness: Double
 
     public init?(_ halftone: CreativeHalftone?, white: Double) {
         guard let halftone, !halftone.isIdentity else { return nil }
@@ -51,6 +64,41 @@ public struct HalftoneScreen: Equatable, Sendable {
         self.softCells = Num.saturate(halftone.softness / 100) / 3
         self.texture = Num.saturate(halftone.texture / 100)
         self.white = Swift.max(white, 1e-6)
+        self.contrastGain = pow(2, 2 * Num.clamp(halftone.contrast, -100, 100) / 100)
+        let ink = halftone.ink.colour.map(Self.decode)
+        let paper = halftone.paper.colour.map(Self.decode)
+        self.inkWorking = Self.displayToWorking.apply(ink)
+        self.paperWorking = Self.displayToWorking.apply(paper)
+        self.paperDisplay = paper
+        self.paperLightness = Self.encode(Self.dot(paperWorking, Self.displayLumaWeights))
+        self.inkLightness = Self.encode(Self.dot(inkWorking, Self.displayLumaWeights))
+    }
+
+    /// The dot area that draws perceived lightness `l` between paper and ink. The
+    /// darker of the two takes the shadows whichever it is, so white ink on black paper
+    /// prints the highlights.
+    func monoCoverage(_ l: Double) -> Double {
+        let span = paperLightness - inkLightness
+        let safe = span >= 0 ? Swift.max(span, 0.05) : Swift.min(span, -0.05)
+        return Num.saturate((paperLightness - l) / safe)
+    }
+
+    /// The sRGB curve, both ways — what "perceived" means here, and the encoding a
+    /// swatch is named in.
+    static func encode(_ x: Double) -> Double {
+        let v = Num.saturate(x)
+        return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055
+    }
+
+    static func decode(_ x: Double) -> Double {
+        let v = Num.saturate(x)
+        return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+    }
+
+    /// An S-curve about mid-grey with slope `gain` there, fixed at 0 and 1.
+    static func contrast(_ l: Double, gain: Double) -> Double {
+        let x = 2 * l - 1
+        return 0.5 + 0.5 * x * gain / (1 + (gain - 1) * abs(x))
     }
 
     /// Cell pitch in pixels for a render whose uncropped frame is `longEdge` pixels.
@@ -97,30 +145,41 @@ public struct HalftoneScreen: Equatable, Sendable {
         let screened: RGB
         switch mode {
         case .mono:
-            let lum = Num.saturate(Self.dot(n.clamped(), Self.displayLumaWeights))
-            let a = 1 - lum
+            // Perceived lightness, through the contrast curve, into a dot area solved
+            // between the paper and the ink. Two colours out: ink and paper, mixed
+            // only along a dot's anti-aliased edge.
+            let lum = Self.dot(n.clamped(), Self.displayLumaWeights)
+            let l = Self.contrast(Self.encode(lum), gain: contrastGain)
+            let a = monoCoverage(l)
             let ink = screen(u, v, angle, a, cell: cell, salt: 0)
-            let printed = paper * (1 - ink)
-            let g = Num.mix(lum, printed, fade) * white
-            screened = RGB(gray: g)
+            let printedInk = Num.mix(ink, a, 1 - fade)
+            let p = paper * (1 - printedInk)
+            screened = RGB((paperWorking.r * p + inkWorking.r * printedInk) * white,
+                           (paperWorking.g * p + inkWorking.g * printedInk) * white,
+                           (paperWorking.b * p + inkWorking.b * printedInk) * white)
         case .cmyk:
+            // Separated in encoded sRGB, the way a separation is read, then printed in
+            // linear light on the paper.
             let d = Self.workingToDisplay.apply(n).clamped()
-            let k = 1 - d.maxComponent
+            let e = RGB(Self.contrast(Self.encode(d.r), gain: contrastGain),
+                        Self.contrast(Self.encode(d.g), gain: contrastGain),
+                        Self.contrast(Self.encode(d.b), gain: contrastGain))
+            let k = 1 - e.maxComponent
             let denom = Swift.max(1 - k, 1e-5)
-            let cy = Num.saturate(1 - d.r / denom)
-            let mg = Num.saturate(1 - d.g / denom)
-            let ye = Num.saturate(1 - d.b / denom)
-            let kInk = screen(u, v, angle, k, cell: cell, salt: 0)
-            let cInk = screen(u, v, angle + Self.cyanOffset, cy, cell: cell, salt: 37)
-            let mInk = screen(u, v, angle + Self.magentaOffset, mg, cell: cell, salt: 74)
-            let yInk = screen(u, v, angle + Self.yellowOffset, ye, cell: cell, salt: 111)
-            let printed = RGB(paper * (1 - cInk) * (1 - kInk),
-                              paper * (1 - mInk) * (1 - kInk),
-                              paper * (1 - yInk) * (1 - kInk))
-            let mixed = RGB(Num.mix(d.r, printed.r, fade),
-                            Num.mix(d.g, printed.g, fade),
-                            Num.mix(d.b, printed.b, fade))
-            let back = Self.displayToWorking.apply(mixed)
+            let cy = Num.saturate(1 - e.r / denom)
+            let mg = Num.saturate(1 - e.g / denom)
+            let ye = Num.saturate(1 - e.b / denom)
+            let kInk = Num.mix(screen(u, v, angle, k, cell: cell, salt: 0), k, 1 - fade)
+            let cInk = Num.mix(screen(u, v, angle + Self.cyanOffset, cy, cell: cell,
+                                      salt: 37), cy, 1 - fade)
+            let mInk = Num.mix(screen(u, v, angle + Self.magentaOffset, mg, cell: cell,
+                                      salt: 74), mg, 1 - fade)
+            let yInk = Num.mix(screen(u, v, angle + Self.yellowOffset, ye, cell: cell,
+                                      salt: 111), ye, 1 - fade)
+            let printed = RGB(paper * paperDisplay.r * (1 - cInk) * (1 - kInk),
+                              paper * paperDisplay.g * (1 - mInk) * (1 - kInk),
+                              paper * paperDisplay.b * (1 - yInk) * (1 - kInk))
+            let back = Self.displayToWorking.apply(printed)
             screened = RGB(back.r * white, back.g * white, back.b * white)
         }
         return RGB(Num.mix(c.r, screened.r, amount),
@@ -241,10 +300,12 @@ public struct HalftoneScreen: Equatable, Sendable {
 
     // MARK: - GPU
 
-    /// The scalar arguments `lumenHalftone` takes after the image and the frame map, in
-    /// order: `params0 = (cell, softCells, texture, amount)`,
-    /// `params1 = (mode, shape, angle, white)`.
-    public func kernelParameters(cell: Double) -> (params0: [Double], params1: [Double]) {
+    /// The vec4 arguments `lumenHalftone` takes after the image and the frame map, in
+    /// order: `(cell, softCells, texture, amount)`, `(mode, shape, angle, white)`,
+    /// `(contrastGain, paperLightness, inkLightness, 0)`, `(ink, 0)`, `(paper, 0)` —
+    /// ink and paper in the working space for Mono, the paper in linear display space
+    /// for CMYK.
+    public func kernelParameters(cell: Double) -> [[Double]] {
         let modeCode: Double = mode == .mono ? 0 : 1
         let shapeCode: Double
         switch shape {
@@ -252,7 +313,11 @@ public struct HalftoneScreen: Equatable, Sendable {
         case .diamond: shapeCode = 1
         case .line: shapeCode = 2
         }
-        return ([cell, softCells, texture, amount], [modeCode, shapeCode, angle, white])
+        let paper = mode == .mono ? paperWorking : paperDisplay
+        return [[cell, softCells, texture, amount], [modeCode, shapeCode, angle, white],
+                [contrastGain, paperLightness, inkLightness, 0],
+                [inkWorking.r, inkWorking.g, inkWorking.b, 0],
+                [paper.r, paper.g, paper.b, 0]]
     }
 
     private static func f(_ v: Double) -> String { String(format: "%.9g", v) }
@@ -268,29 +333,36 @@ public struct HalftoneScreen: Equatable, Sendable {
     }
 
     static let monoKernelSource = kernelSource(body: """
-            float lum = clamp(dot(clamp(n, 0.0, 1.0), vec3(\(f(displayLumaWeights.r)), \(f(displayLumaWeights.g)), \(f(displayLumaWeights.b)))), 0.0, 1.0);
-            float ink = lumenHTScreen(u, v, theta, 1.0 - lum, cell, soft, t, shape, 0.0);
-            vec3 screened = vec3(mix(lum, paper * (1.0 - ink), fade) * white);
+            float lum = dot(clamp(n, 0.0, 1.0), vec3(\(f(displayLumaWeights.r)), \(f(displayLumaWeights.g)), \(f(displayLumaWeights.b))));
+            float l = lumenHTContrast(lumenHTEncode(lum), gain);
+            float span = pL - iL;
+            float safe = (span >= 0.0) ? max(span, 0.05) : min(span, -0.05);
+            float a = clamp((pL - l) / safe, 0.0, 1.0);
+            float ink = lumenHTScreen(u, v, theta, a, cell, soft, t, shape, 0.0);
+            float printedInk = mix(ink, a, 1.0 - fade);
+            vec3 screened = (paperC * (paper * (1.0 - printedInk)) + inkC * printedInk) * white;
         """)
 
     static let cmykKernelSource = kernelSource(body: """
             vec3 d = clamp(vec3(dot(\(row(workingToDisplay, 0)), n),
                                 dot(\(row(workingToDisplay, 1)), n),
                                 dot(\(row(workingToDisplay, 2)), n)), 0.0, 1.0);
-            float k = 1.0 - max(d.r, max(d.g, d.b));
+            vec3 e = vec3(lumenHTContrast(lumenHTEncode(d.r), gain),
+                          lumenHTContrast(lumenHTEncode(d.g), gain),
+                          lumenHTContrast(lumenHTEncode(d.b), gain));
+            float k = 1.0 - max(e.r, max(e.g, e.b));
             float denom = max(1.0 - k, 0.00001);
-            vec3 cmy = clamp(vec3(1.0) - d / denom, 0.0, 1.0);
-            float kInk = lumenHTScreen(u, v, theta, k, cell, soft, t, shape, 0.0);
-            float cInk = lumenHTScreen(u, v, theta + \(f(cyanOffset)), cmy.r, cell, soft, t, shape, 37.0);
-            float mInk = lumenHTScreen(u, v, theta + \(f(magentaOffset)), cmy.g, cell, soft, t, shape, 74.0);
-            float yInk = lumenHTScreen(u, v, theta + \(f(yellowOffset)), cmy.b, cell, soft, t, shape, 111.0);
-            vec3 printed = paper * vec3((1.0 - cInk) * (1.0 - kInk),
-                                        (1.0 - mInk) * (1.0 - kInk),
-                                        (1.0 - yInk) * (1.0 - kInk));
-            vec3 mixed = mix(d, printed, fade);
-            vec3 screened = vec3(dot(\(row(displayToWorking, 0)), mixed),
-                                 dot(\(row(displayToWorking, 1)), mixed),
-                                 dot(\(row(displayToWorking, 2)), mixed)) * white;
+            vec3 cmy = clamp(vec3(1.0) - e / denom, 0.0, 1.0);
+            float kInk = mix(lumenHTScreen(u, v, theta, k, cell, soft, t, shape, 0.0), k, 1.0 - fade);
+            float cInk = mix(lumenHTScreen(u, v, theta + \(f(cyanOffset)), cmy.r, cell, soft, t, shape, 37.0), cmy.r, 1.0 - fade);
+            float mInk = mix(lumenHTScreen(u, v, theta + \(f(magentaOffset)), cmy.g, cell, soft, t, shape, 74.0), cmy.g, 1.0 - fade);
+            float yInk = mix(lumenHTScreen(u, v, theta + \(f(yellowOffset)), cmy.b, cell, soft, t, shape, 111.0), cmy.b, 1.0 - fade);
+            vec3 printed = paper * paperC * vec3((1.0 - cInk) * (1.0 - kInk),
+                                                 (1.0 - mInk) * (1.0 - kInk),
+                                                 (1.0 - yInk) * (1.0 - kInk));
+            vec3 screened = vec3(dot(\(row(displayToWorking, 0)), printed),
+                                 dot(\(row(displayToWorking, 1)), printed),
+                                 dot(\(row(displayToWorking, 2)), printed)) * white;
         """)
 
     private static func kernelSource(body: String) -> String {
@@ -322,6 +394,14 @@ public struct HalftoneScreen: Equatable, Sendable {
             float a = v00 + (v10 - v00) * sx;
             float b = v01 + (v11 - v01) * sx;
             return a + (b - a) * sy;
+        }
+        float lumenHTEncode(float x) {
+            float v = clamp(x, 0.0, 1.0);
+            return (v <= 0.0031308) ? 12.92 * v : 1.055 * pow(v, 1.0 / 2.4) - 0.055;
+        }
+        float lumenHTContrast(float l, float gain) {
+            float x = 2.0 * l - 1.0;
+            return 0.5 + 0.5 * x * gain / (1.0 + (gain - 1.0) * abs(x));
         }
         float lumenHTNewton(float r, float a) {
             float c = acos(clamp(0.5 / r, -1.0, 1.0));
@@ -373,7 +453,8 @@ public struct HalftoneScreen: Equatable, Sendable {
             float density = 1.0 - 0.06 * t * (0.5 + 0.5 * mottle);
             return ink * density;
         }
-        kernel vec4 lumenHalftone(__sample image, vec4 m, vec2 tr, vec4 p0, vec4 p1) {
+        kernel vec4 lumenHalftone(__sample image, vec4 m, vec2 tr, vec4 p0, vec4 p1,
+                                  vec4 p2, vec4 inkV, vec4 paperV) {
             vec2 dc = destCoord();
             vec2 p = vec2(m.x * dc.x + m.z * dc.y + tr.x, m.y * dc.x + m.w * dc.y + tr.y);
             float cell = p0.x;
@@ -383,6 +464,11 @@ public struct HalftoneScreen: Equatable, Sendable {
             float shape = p1.y;
             float theta = p1.z;
             float white = p1.w;
+            float gain = p2.x;
+            float pL = p2.y;
+            float iL = p2.z;
+            vec3 inkC = inkV.rgb;
+            vec3 paperC = paperV.rgb;
             float fade = clamp((cell - 2.5) / 2.5, 0.0, 1.0);
             float u = p.x / cell;
             float v = p.y / cell;

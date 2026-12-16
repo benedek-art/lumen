@@ -23,17 +23,21 @@ final class HalftoneGPUTests: XCTestCase {
     }
 
     func testMonoMatchesTheReference() throws {
-        try compare(CreativeHalftone(amount: 100, mode: .mono, shape: .round,
-                                     size: 40, angle: 45, softness: 10, texture: 60))
-        try compare(CreativeHalftone(amount: 70, mode: .mono, shape: .diamond,
-                                     size: 55, angle: 20, softness: 0, texture: 0))
-        try compare(CreativeHalftone(amount: 100, mode: .mono, shape: .line,
-                                     size: 60, angle: -30, softness: 30, texture: 100))
+        try compare(CreativeHalftone(enabled: true, amount: 100, mode: .mono, shape: .round,
+                                     size: 40, angle: 45, contrast: 20, softness: 10,
+                                     texture: 60))
+        try compare(CreativeHalftone(enabled: true, amount: 70, mode: .mono, ink: .blue,
+                                     paper: .cream, shape: .diamond, size: 55, angle: 20,
+                                     contrast: -30, softness: 0, texture: 0))
+        try compare(CreativeHalftone(enabled: true, amount: 100, mode: .mono, ink: .white,
+                                     paper: .black, shape: .line, size: 60, angle: -30,
+                                     contrast: 60, softness: 30, texture: 100))
     }
 
     func testCMYKMatchesTheReference() throws {
-        try compare(CreativeHalftone(amount: 100, mode: .cmyk, shape: .round,
-                                     size: 45, angle: 45, softness: 0, texture: 40))
+        try compare(CreativeHalftone(enabled: true, amount: 100, mode: .cmyk,
+                                     paper: .newsprint, shape: .round, size: 45, angle: 45,
+                                     contrast: 30, softness: 0, texture: 40))
     }
 
     private func compare(_ settings: CreativeHalftone,

@@ -421,34 +421,59 @@ struct EffectsPanel: View {
 
     // MARK: Halftone
 
-    /// A print screen over the finished picture — the last thing laid down, after the
-    /// grain. `CreativeHalftone` carries what every control moves; the help here is the
-    /// short form of it.
+    /// A print of the finished picture — the last thing laid down, after the grain.
+    /// `CreativeHalftone` carries what every control moves; the help here is the short
+    /// form of it.
     ///
-    /// The controls past Amount are drawn only while the screen is on: at Amount 0 the
-    /// stage is skipped, and six rows that reach no pixel are six rows of noise in a
-    /// panel the photographer opened for something else.
+    /// A switch, not an Amount: switched on, the picture IS the print, ink dots on paper
+    /// and nothing else. The first version faded the print in over the photograph, and
+    /// everything short of 100 read as a texture laid over a colour picture. Mix is still
+    /// there for the in-between, but it starts at 100.
+    ///
+    /// The rows past the switch are drawn only while it is on: off reaches no pixel, and
+    /// nine rows that reach no pixel are nine rows of noise in a panel the photographer
+    /// opened for something else.
     private var halftoneSection: some View {
         DevelopSection("Halftone", isModified: isHalftoneModified, onReset: halftoneReset) {
             VStack(alignment: .leading, spacing: Lumen.rowGap) {
-                LumenSlider(title: "Amount",
-                            value: halftoneBinding("look.halftone.amount",
-                                                   get: { $0.amount },
-                                                   set: { $0.amount = $1 }),
-                            range: 0...100, hardRange: nil, defaultValue: 0,
-                            step: 1, decimals: 0, bipolar: false,
-                            help: "How much of the printed screen replaces the picture. "
-                                + "The dots are solved so the print averages back to the "
-                                + "picture's own brightness — it changes structure, not "
-                                + "tone. 0 is off, and off costs nothing.")
-                if halftone.amount > 0 {
+                LumenToggleRow(title: "Halftone print",
+                               isOn: binder.customFlag("look.halftone.enabled",
+                                                       get: { ($0.look.halftone
+                                                               ?? CreativeHalftone()).enabled },
+                                                       set: { recipe, on in
+                                                           var h = recipe.look.halftone
+                                                               ?? CreativeHalftone()
+                                                           h.enabled = on
+                                                           recipe.look.halftone =
+                                                               CreativeHalftone.normalized(h)
+                                                       }),
+                               help: "Turns the picture into a print: dots of one ink on "
+                                   + "one paper, sized so they draw the tones and the "
+                                   + "features of the picture. Off costs nothing.")
+                if halftone.enabled {
                     halftonePicker("Mode", options: halftoneModeOptions,
                                    key: "look.halftone.mode",
                                    get: { $0.mode }, set: { $0.mode = $1 },
-                                   help: "Mono is one black screen off the picture's "
-                                       + "luminance. CMYK separates into four inks on "
+                                   help: "Mono is one ink on one paper: two colours, "
+                                       + "nothing else. CMYK separates into four inks on "
                                        + "the press's own angles, so the screens beat "
                                        + "into rosettes.")
+                    if halftone.mode == .mono {
+                        halftoneMenu("Ink", options: CreativeHalftone.Ink.allCases.map {
+                                         LumenMenuOption($0, $0.name)
+                                     },
+                                     key: "look.halftone.ink",
+                                     get: { $0.ink }, set: { $0.ink = $1 },
+                                     help: "The one ink the dots are printed in.")
+                    }
+                    halftoneMenu("Paper", options: CreativeHalftone.Paper.allCases.map {
+                                     LumenMenuOption($0, $0.name)
+                                 },
+                                 key: "look.halftone.paper",
+                                 get: { $0.paper }, set: { $0.paper = $1 },
+                                 help: "What shows between the dots. White ink on Black "
+                                     + "paper prints the highlights instead of the "
+                                     + "shadows.")
                     halftonePicker("Shape", options: halftoneShapeOptions,
                                    key: "look.halftone.shape",
                                    get: { $0.shape }, set: { $0.shape = $1 },
@@ -462,11 +487,20 @@ struct EffectsPanel: View {
                                 range: 0...100, hardRange: nil,
                                 defaultValue: CreativeHalftone.sizeDefault,
                                 step: 1, decimals: 0, bipolar: false,
-                                help: "The cell pitch: about 480 cells across the long "
-                                    + "edge at 0, 107 at 50, 24 at 100. Anchored to the "
-                                    + "frame, so a preview and a full-size export carry "
-                                    + "the same screen. Too fine for the view and it "
-                                    + "fades to tone rather than shimmer — zoom in.")
+                                help: "The dot pitch: about 480 cells across the long "
+                                    + "edge at 0, 107 at 50, 24 at 100. Bigger dots read "
+                                    + "as a graphic; finer ones as a photograph. Anchored "
+                                    + "to the frame, so the preview and the export match.")
+                    LumenSlider(title: "Contrast",
+                                value: halftoneBinding("look.halftone.contrast",
+                                                       get: { $0.contrast },
+                                                       set: { $0.contrast = $1 }),
+                                range: -100...100, hardRange: nil,
+                                defaultValue: CreativeHalftone.contrastDefault,
+                                step: 1, decimals: 0, bipolar: true,
+                                help: "How hard the picture is pushed toward clean paper "
+                                    + "and solid ink before it is screened. Up gives a "
+                                    + "punchy, graphic print; down keeps every grey.")
                     LumenSlider(title: "Angle",
                                 value: halftoneBinding("look.halftone.angle",
                                                        get: { $0.angle },
@@ -497,6 +531,15 @@ struct EffectsPanel: View {
                                     + "cell, mottled ink and paper tooth. 0 is a "
                                     + "mathematically clean screen. Paper and solid "
                                     + "ink stay clean at any setting.")
+                    LumenSlider(title: "Mix",
+                                value: halftoneBinding("look.halftone.amount",
+                                                       get: { $0.amount },
+                                                       set: { $0.amount = $1 }),
+                                range: 0...100, hardRange: nil,
+                                defaultValue: CreativeHalftone.amountDefault,
+                                step: 1, decimals: 0, bipolar: false,
+                                help: "100 is the print and nothing else. Lower fades "
+                                    + "it back toward the photograph.")
                 }
             }
         }
@@ -548,6 +591,29 @@ struct EffectsPanel: View {
         .frame(height: Lumen.rowHeight)
         .padding(.vertical, 2)
         .help(help)
+    }
+
+    /// A menu row for the halftone's colour choices — seven inks and five papers are
+    /// too many for a segmented row.
+    private func halftoneMenu<T: Hashable>(_ title: String,
+                                           options: [LumenMenuOption<T>],
+                                           key: String,
+                                           get: @escaping (CreativeHalftone) -> T,
+                                           set: @escaping (inout CreativeHalftone, T) -> Void,
+                                           help: String) -> some View {
+        let state = self.state
+        let selection = Binding<T>(
+            get: { get(state.currentRecipe.look.halftone ?? CreativeHalftone()) },
+            set: { value in
+                state.updateRecipe(coalescingKey: key) { recipe in
+                    var h = recipe.look.halftone ?? CreativeHalftone()
+                    set(&h, value)
+                    recipe.look.halftone = CreativeHalftone.normalized(h)
+                }
+            })
+        return LumenMenuPicker(title: title, options: options, selection: selection,
+                               help: help)
+            .help(help)
     }
 
     private var halftoneModeOptions: [(value: CreativeHalftone.Mode, label: String)] {
