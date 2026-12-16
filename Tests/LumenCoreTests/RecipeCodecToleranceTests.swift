@@ -570,8 +570,10 @@ final class RecipeCodecToleranceTests: XCTestCase {
             // a sample agreeing with a default cannot tell a decoder that read the key
             // from one that did not, which is this fixture's whole premise.
             grain: CreativeGrain(amount: 42, size: 66, roughness: 24),
-            halftone: CreativeHalftone(amount: 61, mode: .cmyk, shape: .diamond, size: 33,
-                                       angle: 12, softness: 18, texture: 71),
+            halftone: CreativeHalftone(enabled: true, amount: 61, mode: .cmyk, ink: .green,
+                                       paper: .kraft, shape: .diamond, size: 33,
+                                       angle: 12, contrast: -35, softness: 18,
+                                       texture: 71),
             render: RenderParams(preset: "Punchy", contrast: 1.4, skew: 0.2,
                                  huePreservation: 60, blackTarget: 2, whiteTarget: 105),
             lut: LUTReference(ref: "blob:xxh64:000000000000000a", name: "Koda & <chrome> \"ü\u{301}\"\t",
