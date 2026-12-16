@@ -1209,6 +1209,15 @@ public enum KernelLibrary {
     public static let maskFold = make(maskFoldSource)
     public static let maskInvert = make(maskInvertSource)
     public static let grain = make(grainSource)
+    // The creative halftone, one kernel per mode; source and Swift twin live together
+    // in `LumenCore/Engine/HalftoneScreen.swift`.
+    public static let halftoneMono = make(HalftoneScreen.kernelSource(.mono))
+    public static let halftoneCMYK = make(HalftoneScreen.kernelSource(.cmyk))
+
+    /// The compiled halftone kernel for a mode.
+    public static func halftoneKernel(_ mode: CreativeHalftone.Mode) -> CIColorKernel? {
+        mode == .mono ? halftoneMono : halftoneCMYK
+    }
     public static let vignette = make(vignetteSource)
     public static let detailGain = make(detailGainSource)
     public static let sharpenDelta = make(sharpenDeltaSource)
@@ -1312,6 +1321,17 @@ public enum KernelLibrary {
             // Every table in the graph goes through it; without it the CPU path is the
             // honest fallback, not `CIColorCube`'s 8-bit lookup.
             ("cubeLookup", cubeLookup),
+        ]
+        return all.filter { $0.1 == nil }.map { $0.0 }
+    }
+
+    /// Names of the halftone kernels that failed. Off the list that gates the GPU path:
+    /// a missing screen drops only the screen (`RenderGraph.applyHalftone` returns the
+    /// picture unscreened) rather than sending every render to the CPU.
+    /// `HalftoneGPUTests` asserts this is empty.
+    public static var unavailableHalftoneKernels: [String] {
+        let all: [(String, CIKernel?)] = [
+            ("halftoneMono", halftoneMono), ("halftoneCMYK", halftoneCMYK),
         ]
         return all.filter { $0.1 == nil }.map { $0.0 }
     }

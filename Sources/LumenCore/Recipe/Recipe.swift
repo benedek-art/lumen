@@ -267,6 +267,8 @@ public struct Recipe: Codable, Equatable, Sendable {
         // must not be handed a different `recipe_fp`, which would throw away every
         // cached preview of that photograph to produce identical bytes.
         if copy.look.grain?.isIdentity == true { copy.look.grain = nil }
+        // The halftone, for the same reason: Amount 0 renders nothing.
+        if copy.look.halftone?.isIdentity == true { copy.look.halftone = nil }
         // `look.lut` IS RENDERED NOW (`CreativeLUTStage`), so it is hashed: a LUT that
         // renders but is not hashed is a cache that hands back the previous picture
         // when Amount moves. This line used to strip the field outright, because no

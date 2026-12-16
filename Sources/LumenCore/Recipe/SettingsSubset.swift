@@ -167,6 +167,7 @@ extension Recipe {
                 look.vignette = source.look.vignette
                 look.vignetteFeather = source.look.vignetteFeather
                 look.grain = source.look.grain
+                look.halftone = source.look.halftone
                 look.filmLab = source.look.filmLab
             case .masks, .spotRemoval:
                 break        // passed to `adoptingSettings` as its two flags below

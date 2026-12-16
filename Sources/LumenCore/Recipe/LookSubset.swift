@@ -287,6 +287,8 @@ public struct LookSubset: Codable, Equatable, Sendable {
         // `recipe_fp` is not — throwing away every preview keyed on the old one.
         out.grain = CreativeGrain.normalized(
             LookSubset.blendedGrain(from: own.grain, toward: carried.grain, t: t))
+        out.halftone = CreativeHalftone.normalized(
+            LookSubset.blendedHalftone(from: own.halftone, toward: carried.halftone, t: t))
         out.render = LookSubset.blendedRender(from: own.render, toward: carried.render, t: t)
         out.lut = LookSubset.blendedLUT(from: own.lut, toward: carried.lut, t: t)
         return out
@@ -535,6 +537,26 @@ public struct LookSubset: Codable, Equatable, Sendable {
         return CreativeGrain(amount: Num.mix(base.amount, carried.amount, t),
                              size: Num.mix(base.size, carried.size, t),
                              roughness: Num.mix(base.roughness, carried.roughness, t))
+    }
+
+    /// Creative halftone, part of the way. Mode and shape are categorical and land
+    /// whole, as the look's; the numbers walk out of the defaults, and a frame whose
+    /// look carries no screen fades its own out through Amount.
+    private static func blendedHalftone(from own: CreativeHalftone?,
+                                        toward carried: CreativeHalftone?,
+                                        t: Double) -> CreativeHalftone? {
+        guard let carried else {
+            guard var fading = own else { return nil }
+            fading.amount = Num.mix(fading.amount, 0, t)
+            return fading
+        }
+        let base = own ?? CreativeHalftone()
+        return CreativeHalftone(amount: Num.mix(base.amount, carried.amount, t),
+                                mode: carried.mode, shape: carried.shape,
+                                size: Num.mix(base.size, carried.size, t),
+                                angle: Num.mix(base.angle, carried.angle, t),
+                                softness: Num.mix(base.softness, carried.softness, t),
+                                texture: Num.mix(base.texture, carried.texture, t))
     }
 
     /// The display transform, part of the way — which is mostly "not at all", and the

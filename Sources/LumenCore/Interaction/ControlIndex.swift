@@ -163,6 +163,9 @@ public struct ControlIndex: Sendable {
         // control that works without a film stock, which is the one they meant.
         Control(id: "look.grain", title: "Grain", section: .effects,
                 aliases: ["noise", "film grain", "roughness", "grain size"]),
+        Control(id: "look.halftone", title: "Halftone", section: .effects,
+                aliases: ["screen", "dots", "print", "cmyk", "rosette", "newsprint",
+                          "comic", "riso", "dot screen"]),
         // Retouch is deliberately absent. Its section was deleted with the rest of
         // docs/30 Phase A: heal and clone are not implemented, and a named section whose
         // entire content was 43 words about its own absence cost a header, a paragraph

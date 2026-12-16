@@ -142,7 +142,7 @@ extension WorkspaceSection {
         // out once `StrokeHeal` began rendering them, for the same reason: no `develop
         // .heal` field is an Effects edit any more.
         if look.vignette != 0 || look.vignetteFeather != Look.vignetteFeatherDefault
-            || grainIsModified {
+            || grainIsModified || CreativeHalftone.normalized(look.halftone) != nil {
             out.insert(.effects)
         }
 
@@ -272,6 +272,7 @@ extension WorkspaceSection {
             // load a stock afterwards, and yesterday's creative grain is still waiting
             // under it. `EffectsPanel.grainReset` clears both for the same reason.
             recipe.look.grain = nil
+            recipe.look.halftone = nil
             // Grain back to the stock's own, not to zero: this section's Reset means
             // "put back what I found", and what a photographer found after loading
             // Portra was Portra's grain. Leaving the film chain otherwise alone — the

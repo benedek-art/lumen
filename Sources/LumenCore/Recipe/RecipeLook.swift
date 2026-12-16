@@ -47,6 +47,10 @@ public struct Look: Codable, Equatable, Sendable {
     /// spelling of "off", so two recipes that render the same picture still hash the
     /// same.
     public var grain: CreativeGrain?
+    /// Creative halftone — a print screen over the formed picture, after the grain.
+    /// Optional for the grain's reason: nil is the only spelling of off
+    /// (`CreativeHalftone.normalized`), so the default recipe's wire form is unchanged.
+    public var halftone: CreativeHalftone?
     public var render: RenderParams
     /// A creative LUT — see `LUTReference` for the wire form and `CreativeLUTStage`
     /// for where and how it renders.
@@ -65,6 +69,7 @@ public struct Look: Codable, Equatable, Sendable {
                 vignette: Double = 0,
                 vignetteFeather: Double = Look.vignetteFeatherDefault,
                 grain: CreativeGrain? = nil,
+                halftone: CreativeHalftone? = nil,
                 render: RenderParams = RenderParams(),
                 lut: LUTReference? = nil) {
         self.wheels = wheels
@@ -75,6 +80,7 @@ public struct Look: Codable, Equatable, Sendable {
         self.vignette = vignette
         self.vignetteFeather = vignetteFeather
         self.grain = grain
+        self.halftone = halftone
         self.render = render
         self.lut = lut
     }
@@ -89,7 +95,7 @@ public struct Look: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case wheels, printerLights, filmLab, primaries, bw, vignette, vignetteFeather,
-             grain, render, lut
+             grain, halftone, render, lut
     }
 
     /// Tolerant of a recipe written before any of these keys existed: each falls
@@ -114,6 +120,7 @@ public struct Look: Codable, Equatable, Sendable {
         // a PARTIAL block (a hand-edited `{"amount":40}`) land on the middle of the
         // other two axes rather than on zero.
         self.grain = try c.decodeIfPresent(CreativeGrain.self, forKey: .grain)
+        self.halftone = try c.decodeIfPresent(CreativeHalftone.self, forKey: .halftone)
         self.render = try c.decodeIfPresent(RenderParams.self, forKey: .render)
             ?? RenderParams()
         self.lut = try c.decodeIfPresent(LUTReference.self, forKey: .lut)
