@@ -38,6 +38,14 @@ final class ViewerGestureGateTests: XCTestCase {
         XCTAssertTrue(gate(picking: true).continuous)
     }
 
+    /// Heal places and selects spots with a single click, which is now also the zoom
+    /// toggle; armed Heal refuses the toggle and keeps pan, pinch and scroll.
+    func testHealArmedRefusesOnlyTheClickZoom() {
+        let g = ViewerGestureGate(cropArmed: false, masking: false, picking: false, healing: true)
+        XCTAssertFalse(g.doubleClickZoom)
+        XCTAssertTrue(g.continuous)
+    }
+
     // MARK: - Every gesture in the loupe goes through the gate
 
     private static let loupe = "Sources/LumenApp/LoupeView.swift"

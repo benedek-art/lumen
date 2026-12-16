@@ -2595,7 +2595,8 @@ struct LoupeView: View {
     private var gestureGate: ViewerGestureGate {
         ViewerGestureGate(cropArmed: cropArmed,
                           masking: panel.layout.isMasking,
-                          picking: state.pickTarget != nil)
+                          picking: state.pickTarget != nil,
+                          healing: healTool.armed)
     }
 
     /// The long edge a zoomed render asks for: the sensor's own, capped by the
