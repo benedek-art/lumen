@@ -418,7 +418,9 @@ enum SliderInventory {
     /// Heal tool's Size, Feather and Opacity (a new host, `healBar`), the Looks LUT's
     /// Amount, and the export sheet's sequence Start at. 103 → 106 for the export
     /// sheet's Percent, Width and Height (the percentage and box resize modes).
-    static let callSiteCount = 106
+    /// 106 → 111 for the Effects panel's Halftone: Amount, Size, Angle, Softness and
+    /// Texture.
+    static let callSiteCount = 111
 
     /// Every slider the app ships, resolved through its builder where the call site is
     /// a helper rather than a literal — `MaskPanel.adjustSlider`, `LookPanel.bipolarSlider`,
@@ -499,16 +501,21 @@ enum SliderInventory {
         SliderSpec("Hot Pixels", "DetailPanel.swift:647", .developDisclosure, 0...100, step: 1),
         SliderSpec("Amount", "DetailPanel.swift:683", .developDisclosure, 0...100, step: 1),
 
-        // Effects — vignette, grain, retouch.
-        SliderSpec("Amount", "EffectsPanel.swift:131", .developTop, -4...2,
+        // Effects — vignette, grain, halftone.
+        SliderSpec("Amount", "EffectsPanel.swift:132", .developTop, -4...2,
                    step: 0.01, decimals: 2),
-        SliderSpec("Feather", "EffectsPanel.swift:154", .developTop, 0...100, step: 1),
-        SliderSpec("Amount", "EffectsPanel.swift:263", .developTop, 0...100, step: 1),
-        SliderSpec("Size", "EffectsPanel.swift:287", .developTop, 0.5...2.0,
+        SliderSpec("Feather", "EffectsPanel.swift:155", .developTop, 0...100, step: 1),
+        SliderSpec("Amount", "EffectsPanel.swift:264", .developTop, 0...100, step: 1),
+        SliderSpec("Size", "EffectsPanel.swift:288", .developTop, 0.5...2.0,
                    step: 0.05, decimals: 2),
-        SliderSpec("Amount", "EffectsPanel.swift:311", .developTop, 0...100, step: 1),
-        SliderSpec("Size", "EffectsPanel.swift:322", .developTop, 0...100, step: 1),
-        SliderSpec("Roughness", "EffectsPanel.swift:333", .developTop, 0...100, step: 1),
+        SliderSpec("Amount", "EffectsPanel.swift:312", .developTop, 0...100, step: 1),
+        SliderSpec("Size", "EffectsPanel.swift:323", .developTop, 0...100, step: 1),
+        SliderSpec("Roughness", "EffectsPanel.swift:334", .developTop, 0...100, step: 1),
+        SliderSpec("Amount", "EffectsPanel.swift:434", .developTop, 0...100, step: 1),
+        SliderSpec("Size", "EffectsPanel.swift:458", .developTop, 0...100, step: 1),
+        SliderSpec("Angle", "EffectsPanel.swift:470", .developTop, -90...90, step: 1),
+        SliderSpec("Softness", "EffectsPanel.swift:480", .developTop, 0...100, step: 1),
+        SliderSpec("Texture", "EffectsPanel.swift:488", .developTop, 0...100, step: 1),
 
         // Export sheet — a fixed-width host, so no resize can rescue it.
         SliderSpec("Quality", "ExportSheet.swift:594", .exportSheet, 0...100, step: 1),

@@ -79,7 +79,10 @@ final class KernelRosterTests: XCTestCase {
     /// what makes this a check on the list a human maintains rather than on the symbol.
     private static func rosterNames(in source: String) -> Set<String> {
         var names: Set<String> = []
-        for roster in ["unavailableKernels", "unavailableMaskKernels"] {
+        // `unavailableHalftoneKernels` degrades only the screen; `HalftoneGPUTests`
+        // asserts it empty on macOS, which is what keeps a failure there loud.
+        for roster in ["unavailableKernels", "unavailableMaskKernels",
+                       "unavailableHalftoneKernels"] {
             guard let start = source.range(of: "public static var \(roster): [String] {")
             else { continue }
             let rest = source[start.upperBound...]

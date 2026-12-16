@@ -1,5 +1,5 @@
 // EffectsPanel.swift
-// Vignette, film grain, lens corrections and the soft proof — the creative layers, the
+// Vignette, film grain, halftone, lens corrections and the soft proof — the creative layers, the
 // one geometric correction that reaches a stage, and the check you make before you write
 // the file.
 //
@@ -84,6 +84,7 @@ struct EffectsPanel: View {
             if shows(.effects) {
                 vignetteSection
                 grainSection
+                halftoneSection
             }
             // TWO SECTIONS, not one. They were `optics` together until Crop became a
             // workspace, and then the column read "Lens" above a sub-section called
@@ -416,6 +417,158 @@ struct EffectsPanel: View {
                 if recipe.look.filmLab != nil { recipe.look.filmLab?.grain = neutral }
             }
         }
+    }
+
+    // MARK: Halftone
+
+    /// A print screen over the finished picture — the last thing laid down, after the
+    /// grain. `CreativeHalftone` carries what every control moves; the help here is the
+    /// short form of it.
+    ///
+    /// The controls past Amount are drawn only while the screen is on: at Amount 0 the
+    /// stage is skipped, and six rows that reach no pixel are six rows of noise in a
+    /// panel the photographer opened for something else.
+    private var halftoneSection: some View {
+        DevelopSection("Halftone", isModified: isHalftoneModified, onReset: halftoneReset) {
+            VStack(alignment: .leading, spacing: Lumen.rowGap) {
+                LumenSlider(title: "Amount",
+                            value: halftoneBinding("look.halftone.amount",
+                                                   get: { $0.amount },
+                                                   set: { $0.amount = $1 }),
+                            range: 0...100, hardRange: nil, defaultValue: 0,
+                            step: 1, decimals: 0, bipolar: false,
+                            help: "How much of the printed screen replaces the picture. "
+                                + "The dots are solved so the print averages back to the "
+                                + "picture's own brightness — it changes structure, not "
+                                + "tone. 0 is off, and off costs nothing.")
+                if halftone.amount > 0 {
+                    halftonePicker("Mode", options: halftoneModeOptions,
+                                   key: "look.halftone.mode",
+                                   get: { $0.mode }, set: { $0.mode = $1 },
+                                   help: "Mono is one black screen off the picture's "
+                                       + "luminance. CMYK separates into four inks on "
+                                       + "the press's own angles, so the screens beat "
+                                       + "into rosettes.")
+                    halftonePicker("Shape", options: halftoneShapeOptions,
+                                   key: "look.halftone.shape",
+                                   get: { $0.shape }, set: { $0.shape = $1 },
+                                   help: "Round grows until neighbours merge and leaves "
+                                       + "shrinking holes. Diamond closes into a "
+                                       + "checkerboard at 50%. Line is a line screen.")
+                    LumenSlider(title: "Size",
+                                value: halftoneBinding("look.halftone.size",
+                                                       get: { $0.size },
+                                                       set: { $0.size = $1 }),
+                                range: 0...100, hardRange: nil,
+                                defaultValue: CreativeHalftone.sizeDefault,
+                                step: 1, decimals: 0, bipolar: false,
+                                help: "The cell pitch: about 480 cells across the long "
+                                    + "edge at 0, 107 at 50, 24 at 100. Anchored to the "
+                                    + "frame, so a preview and a full-size export carry "
+                                    + "the same screen. Too fine for the view and it "
+                                    + "fades to tone rather than shimmer — zoom in.")
+                    LumenSlider(title: "Angle",
+                                value: halftoneBinding("look.halftone.angle",
+                                                       get: { $0.angle },
+                                                       set: { $0.angle = $1 }),
+                                range: -90...90, hardRange: nil,
+                                defaultValue: CreativeHalftone.angleDefault,
+                                step: 1, decimals: 0, bipolar: true,
+                                help: "The screen angle in degrees. 45 is the classic "
+                                    + "black screen; in CMYK it turns all four inks "
+                                    + "together and keeps their rosette.")
+                    LumenSlider(title: "Softness",
+                                value: halftoneBinding("look.halftone.softness",
+                                                       get: { $0.softness },
+                                                       set: { $0.softness = $1 }),
+                                range: 0...100, hardRange: nil, defaultValue: 0,
+                                step: 1, decimals: 0, bipolar: false,
+                                help: "Blurs each dot's edge, from a crisp plate at 0 "
+                                    + "to a soft, bled print at 100.")
+                    LumenSlider(title: "Texture",
+                                value: halftoneBinding("look.halftone.texture",
+                                                       get: { $0.texture },
+                                                       set: { $0.texture = $1 }),
+                                range: 0...100, hardRange: nil,
+                                defaultValue: CreativeHalftone.textureDefault,
+                                step: 1, decimals: 0, bipolar: false,
+                                help: "What makes it look printed: ragged ink edges, "
+                                    + "dots that gain a little more or less cell to "
+                                    + "cell, mottled ink and paper tooth. 0 is a "
+                                    + "mathematically clean screen. Paper and solid "
+                                    + "ink stay clean at any setting.")
+                }
+            }
+        }
+    }
+
+    private var halftone: CreativeHalftone { recipe.look.halftone ?? CreativeHalftone() }
+
+    /// One numeric field of the halftone, through the optional slot — the grain's rule:
+    /// reading an absent slot reads the defaults, and writing the defaults back writes
+    /// nil, so off has one fingerprint.
+    private func halftoneBinding(_ key: String,
+                                 get: @escaping (CreativeHalftone) -> Double,
+                                 set: @escaping (inout CreativeHalftone, Double) -> Void)
+        -> Binding<Double> {
+        binder.custom(key,
+                      get: { get($0.look.halftone ?? CreativeHalftone()) },
+                      set: { recipe, value in
+                          var h = recipe.look.halftone ?? CreativeHalftone()
+                          set(&h, value)
+                          recipe.look.halftone = CreativeHalftone.normalized(h)
+                      })
+    }
+
+    /// A segmented row for one of the halftone's two categorical fields, on the same
+    /// label column as the sliders.
+    private func halftonePicker<T: Hashable>(_ title: String,
+                                             options: [(value: T, label: String)],
+                                             key: String,
+                                             get: @escaping (CreativeHalftone) -> T,
+                                             set: @escaping (inout CreativeHalftone, T) -> Void,
+                                             help: String) -> some View {
+        let state = self.state
+        let selection = Binding<T>(
+            get: { get(state.currentRecipe.look.halftone ?? CreativeHalftone()) },
+            set: { value in
+                state.updateRecipe(coalescingKey: key) { recipe in
+                    var h = recipe.look.halftone ?? CreativeHalftone()
+                    set(&h, value)
+                    recipe.look.halftone = CreativeHalftone.normalized(h)
+                }
+            })
+        return HStack(spacing: 6) {
+            Text(title)
+                .font(.lumenBody)
+                .foregroundStyle(Lumen.secondaryText)
+                .frame(width: Lumen.labelWidth, alignment: .leading)
+            LumenSegmented(options: options, selection: selection)
+        }
+        .frame(height: Lumen.rowHeight)
+        .padding(.vertical, 2)
+        .help(help)
+    }
+
+    private var halftoneModeOptions: [(value: CreativeHalftone.Mode, label: String)] {
+        [(value: .mono, label: "Mono"), (value: .cmyk, label: "CMYK")]
+    }
+
+    private var halftoneShapeOptions: [(value: CreativeHalftone.Shape, label: String)] {
+        [(value: .round, label: "Round"), (value: .diamond, label: "Diamond"),
+         (value: .line, label: "Line")]
+    }
+
+    /// Any departure from the defaults counts, Amount 0 included — the recipe differs
+    /// and the Reset has to offer itself. `WorkspaceModification`'s `.effects` clause
+    /// states the same rule for the accordion header.
+    private var isHalftoneModified: Bool {
+        CreativeHalftone.normalized(recipe.look.halftone) != nil
+    }
+
+    private var halftoneReset: (() -> Void)? {
+        guard isHalftoneModified else { return nil }
+        return { binder.edit("look.halftone.reset") { $0.look.halftone = nil } }
     }
 
     // MARK: Lens corrections

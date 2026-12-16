@@ -199,6 +199,12 @@ public enum ReferenceRenderer {
                                longEdge: longEdge)
         }
 
+        // The halftone screen, last: a screen is how the picture was printed, so it
+        // sees everything the picture became, grain included (`HalftoneScreen`).
+        if let halftone = plan.halftone {
+            image = halftone.apply(image, longEdge: longEdge)
+        }
+
         return image
     }
 

@@ -78,6 +78,9 @@ final class SliderEvidenceTests: XCTestCase {
         "geometry.reset": "section reset button",
         "geometry.revert": "action — revert geometry",
         "look.grain.reset": "section reset button",
+        "look.halftone.mode": "segmented picker — mono or CMYK",
+        "look.halftone.reset": "section reset button",
+        "look.halftone.shape": "segmented picker — round, diamond or line",
         "look.lut.tap": "segmented picker — the LUT's declared space, display or log",
         "look.vignette.reset": "section reset button",
         "mask.name.*": "text field — the mask's name",
@@ -257,6 +260,25 @@ final class SliderEvidenceTests: XCTestCase {
         "look.grain.amount": .record(["look.grain.amount"]),
         "look.grain.size": .record(["look.grain.size"]),
         "look.grain.roughness": .record(["look.grain.roughness"]),
+        // The halftone has no sweep records: the 135 committed records were left
+        // untouched when the stage landed. What pins it is a contract on both renderers.
+        "look.halftone.amount": .contract(
+            "HalftoneScreenTests.testAmountBlendsTowardThePicture and "
+                + "HalftoneGPUTests (macOS) — a linear blend against the stage input; "
+                + "a contract, not a sweep."),
+        "look.halftone.size": .contract(
+            "HalftoneScreenTests.testSizeMapsGeometrically and "
+                + "testTinyCellsFadeToContinuousTone — the pitch mapping and its "
+                + "anti-moire floor; a contract, not a sweep."),
+        "look.halftone.angle": .contract(
+            "HalftoneGPUTests (macOS) at three angles against the reference; "
+                + "a contract, not a sweep."),
+        "look.halftone.softness": .contract(
+            "HalftoneGPUTests (macOS) at softness 0, 10 and 30 against the reference; "
+                + "a contract, not a sweep."),
+        "look.halftone.texture": .contract(
+            "HalftoneScreenTests.testTextureKeepsToneCloseAndChangesThePattern and "
+                + "testPaperAndSolidStayCleanUnderFullTexture; a contract, not a sweep."),
         "render.contrast": .record(["render.contrast"]),
         "render.skew": .record(["render.skew"]),
         "render.hue": .record(["render.hue"]),

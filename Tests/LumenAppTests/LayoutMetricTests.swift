@@ -525,7 +525,15 @@ final class LayoutMetricTests: XCTestCase {
             (["Perceptual", "Relative"],
              PanelChain.Host.developTop.contentWidth(columnWidth: Lumen.minimumPanelWidth)
                 - Lumen.labelWidth - PanelChain.rowGap,
-             "EffectsPanel.swift:536 — proof intent"),
+             "EffectsPanel.swift:686 — proof intent"),
+            (["Mono", "CMYK"],
+             PanelChain.Host.developTop.contentWidth(columnWidth: Lumen.minimumPanelWidth)
+                - Lumen.labelWidth - PanelChain.rowGap,
+             "EffectsPanel.swift:445 — halftone mode"),
+            (["Round", "Diamond", "Line"],
+             PanelChain.Host.developTop.contentWidth(columnWidth: Lumen.minimumPanelWidth)
+                - Lumen.labelWidth - PanelChain.rowGap,
+             "EffectsPanel.swift:452 — halftone shape"),
             (["Add", "Subtract", "Intersect"],
              PanelChain.Host.maskComponent.contentWidth(columnWidth: Lumen.minimumPanelWidth),
              "MaskPanel.swift:1147 — component operation"),

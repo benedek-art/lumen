@@ -342,7 +342,38 @@ public struct RenderGraph {
             }
         }
 
+        // The halftone screen, last, after the grain — the reference's order. Deferred
+        // with the grain on the export path, which lays both down after the resize on
+        // the delivered grid (`PipelineRenderer.exportedImage`), so the screen keeps
+        // its position relative to the grain there too.
+        if let halftone = plan.halftone, !defersGrain {
+            image = Self.applyHalftone(image, halftone, longEdge: options.longEdge)
+        }
+
         return image
+    }
+
+    // MARK: - Halftone
+
+    /// `HalftoneScreen.apply`, in the graph. `toFrame` maps this image's Core Image
+    /// coordinates to the top-down frame position in pixels at `longEdge` — the map
+    /// `grainPlate` takes — and nil means this image is that frame. Same frame
+    /// position, same dot.
+    static func applyHalftone(_ image: CIImage, _ halftone: HalftoneScreen, longEdge: Int,
+                              toFrame: CGAffineTransform? = nil) -> CIImage {
+        let extent = image.extent
+        guard !extent.isInfinite, extent.width > 0, extent.height > 0 else { return image }
+        let map = toFrame ?? CGAffineTransform(a: 1, b: 0, c: 0, d: -1,
+                                               tx: -extent.minX, ty: extent.maxY)
+        let p = halftone.kernelParameters(cell: halftone.cellPixels(longEdge: longEdge))
+        func vector(_ v: [Double]) -> CIVector {
+            CIVector(x: CGFloat(v[0]), y: CGFloat(v[1]), z: CGFloat(v[2]), w: CGFloat(v[3]))
+        }
+        return KernelLibrary.apply(KernelLibrary.halftoneKernel(halftone.mode),
+                                   extent: extent,
+                                   [image, CIVector(x: map.a, y: map.b, z: map.c, w: map.d),
+                                    CIVector(x: map.tx, y: map.ty),
+                                    vector(p.params0), vector(p.params1)]) ?? image
     }
 
     // MARK: - Creative LUT

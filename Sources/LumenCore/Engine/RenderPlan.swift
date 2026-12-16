@@ -115,6 +115,13 @@ public struct RenderPlan: Sendable {
     /// `GrainPlan`'s header carries the argument and the precedence.
     public let grain: GrainPlan?
 
+    /// The creative halftone, resolved against this plan's display white — nil when no
+    /// screen is laid. The last stage on the formed picture, after the grain, on both
+    /// renderers (`HalftoneScreen`).
+    public var halftone: HalftoneScreen? {
+        HalftoneScreen(recipe.look.halftone, white: finishScale)
+    }
+
     // MARK: Spatial parameters carried through for the image stages
     public let detail: Detail
     public let denoise: Denoise

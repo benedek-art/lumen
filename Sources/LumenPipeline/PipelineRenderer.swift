@@ -1107,6 +1107,12 @@ public final class PipelineRenderer {
                                               longEdge: plateLongEdge, toFrame: toFrame) {
             image = graph.applyGrain(image, plate: plate, grain: grain)
         }
+        // The halftone, after the grain and on the same frame map, so the delivered
+        // file carries the viewer's dots at the viewer's frame positions.
+        if let halftone = plan.halftone {
+            image = RenderGraph.applyHalftone(image, halftone, longEdge: plateLongEdge,
+                                              toFrame: toFrame)
+        }
         image = Self.applyOutputSharpen(image, exportRecipe.sharpen,
                                         resolutionPPI: exportRecipe.resolutionPPI)
         if let watermark = exportRecipe.watermark, !watermark.text.isEmpty {

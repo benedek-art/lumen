@@ -78,7 +78,7 @@ final class SettingsSubsetTests: XCTestCase {
     func testTheGroupTableCoversTheRecipeAsItIsToday() {
         XCTAssertEqual(Mirror(reflecting: Develop()).children.count, 11,
                        "Develop grew a field: give it a SettingsGroup")
-        XCTAssertEqual(Mirror(reflecting: Look()).children.count, 10,
+        XCTAssertEqual(Mirror(reflecting: Look()).children.count, 11,
                        "Look grew a field: give it a SettingsGroup")
         // The three structs the table splits field by field rather than whole.
         XCTAssertEqual(Mirror(reflecting: RawParams()).children.count, 4,
