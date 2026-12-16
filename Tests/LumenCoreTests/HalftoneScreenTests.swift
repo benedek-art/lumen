@@ -56,11 +56,12 @@ final class HalftoneScreenTests: XCTestCase {
     }
 
     /// The first version had no switch: Amount above zero was on.
-    func testABlockWrittenBeforeTheSwitchKeepsItsMeaning() throws {
+    func testABlockWrittenBeforeTheSwitchComesInAsAFullPrint() throws {
         let old = #"{"amount":60,"mode":"cmyk","shape":"sparkle"}"#
         let h = try JSONDecoder().decode(CreativeHalftone.self, from: Data(old.utf8))
-        XCTAssertTrue(h.enabled)
-        XCTAssertEqual(h.amount, 60)
+        XCTAssertTrue(h.enabled, "a legacy Amount above 0 was on")
+        XCTAssertEqual(h.amount, CreativeHalftone.amountDefault,
+                       "the old blend is not carried over: that was the texture-on-a-photo look")
         XCTAssertEqual(h.mode, .cmyk)
         XCTAssertEqual(h.shape, .round, "an unknown shape falls back rather than failing")
         XCTAssertEqual(h.ink, .black)
@@ -72,7 +73,7 @@ final class HalftoneScreenTests: XCTestCase {
         XCTAssertEqual(h2.amount, CreativeHalftone.amountDefault)
 
         let written = String(decoding: try JSONEncoder().encode(h), as: UTF8.self)
-        XCTAssertTrue(written.contains(#""mix":60"#), written)
+        XCTAssertTrue(written.contains(#""mix":100"#), written)
         XCTAssertFalse(written.contains(#""amount""#), "the legacy key is read, never written")
     }
 
@@ -172,7 +173,12 @@ final class HalftoneScreenTests: XCTestCase {
         let s = screen(on(ink: .white, paper: .black))
         XCTAssertGreaterThan(s.monoCoverage(0.9), s.monoCoverage(0.1))
         XCTAssertLessThan(luminance(s.apply(RGB.zero, x: 12.5, y: 12.5, cell: 24)), 0.02)
-        XCTAssertGreaterThan(luminance(s.apply(RGB.one, x: 12.5, y: 12.5, cell: 24)), 0.85)
+        // The brightest highlight is the maximum dot of white ink, a little paper left.
+        let top = HalftoneScreen.maxDotArea
+        XCTAssertEqual(luminance(mean(s, RGB.one)),
+                       luminance(s.paperWorking) * (1 - top) + luminance(s.inkWorking) * top,
+                       accuracy: 0.012)
+        XCTAssertGreaterThan(luminance(mean(s, RGB.one)), 0.75)
     }
 
     func testContrastIsAnSCurveThatKeepsItsEnds() {
@@ -214,16 +220,46 @@ final class HalftoneScreenTests: XCTestCase {
     }
 
     /// Full texture must not speckle highlights or punch holes in solids.
-    func testPaperAndSolidStayCleanUnderFullTexture() {
+    func testPaperStaysCleanUnderFullTexture() {
         let s = screen(on(texture: 100))
         let paper = luminance(s.paperWorking)
         for i in 0..<2000 {
             let x = Double(i % 50) * 1.37 + 0.5, y = Double(i / 50) * 1.91 + 0.5
             XCTAssertGreaterThan(luminance(s.apply(RGB.one, x: x, y: y, cell: 24)),
                                  paper * 0.92, "no ink specks on paper")
-            XCTAssertLessThan(luminance(s.apply(RGB.zero, x: x, y: y, cell: 24)), 0.08,
-                              "solid ink stays solid")
         }
+    }
+
+    /// The deepest shadow prints the press's maximum dot, not a slab: a little paper
+    /// shows, and that is what keeps detail in hair and dark clothes.
+    func testTheDeepestShadowPrintsTheMaximumDot() {
+        XCTAssertEqual(HalftoneScreen.maxDot(1), HalftoneScreen.maxDotArea, accuracy: 1e-12)
+        XCTAssertEqual(HalftoneScreen.maxDot(0.5), 0.5, "midtones are untouched")
+        XCTAssertEqual(HalftoneScreen.maxDot(HalftoneScreen.maxDotKnee),
+                       HalftoneScreen.maxDotKnee)
+        var last = -1.0
+        for i in 0...1000 {
+            let v = HalftoneScreen.maxDot(Double(i) / 1000)
+            XCTAssertGreaterThan(v, last, "every darker tone prints more ink")
+            last = v
+        }
+
+        let s = screen(on())
+        var sum = 0.0
+        var paperPixels = 0
+        let n = 96
+        for j in 0..<n {
+            for i in 0..<n {
+                let g = s.apply(RGB.zero, x: Double(i) + 0.5, y: Double(j) + 0.5,
+                                cell: 24).g
+                sum += g
+                if abs(g - s.paperWorking.g) < 1e-6 { paperPixels += 1 }
+            }
+        }
+        let expected = s.paperWorking.g * (1 - HalftoneScreen.maxDotArea)
+            + s.inkWorking.g * HalftoneScreen.maxDotArea
+        XCTAssertEqual(sum / Double(n * n), expected, accuracy: 0.01)
+        XCTAssertGreaterThan(paperPixels, n * n / 50, "paper shows through the shadow")
     }
 
     /// The pixel sitting exactly on a cell centre is where a sub-pixel dot's edge ramp
@@ -235,7 +271,7 @@ final class HalftoneScreenTests: XCTestCase {
                 let centre = (Double(i) + 0.5) * 24
                 XCTAssertEqual(s.apply(RGB.one, x: centre, y: centre, cell: 24).g,
                                s.paperWorking.g, accuracy: 1e-9, "\(shape)")
-                XCTAssertEqual(s.apply(RGB.zero, x: centre + 12, y: centre + 12,
+                XCTAssertEqual(s.apply(RGB.zero, x: centre, y: centre,
                                        cell: 24).g, s.inkWorking.g, accuracy: 1e-9,
                                "\(shape)")
             }

@@ -265,10 +265,6 @@ final class SliderEvidenceTests: XCTestCase {
         "look.grain.roughness": .record(["look.grain.roughness"]),
         // The halftone has no sweep records: the 135 committed records were left
         // untouched when the stage landed. What pins it is a contract on both renderers.
-        "look.halftone.amount": .contract(
-            "HalftoneScreenTests.testMixBlendsTowardThePicture and "
-                + "HalftoneGPUTests (macOS) — a linear blend against the stage input; "
-                + "a contract, not a sweep."),
         "look.halftone.size": .contract(
             "HalftoneScreenTests.testSizeMapsGeometrically and "
                 + "testTinyCellsPrintTheFlatTone — the pitch mapping and its "

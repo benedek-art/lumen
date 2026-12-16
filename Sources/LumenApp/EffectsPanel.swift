@@ -427,8 +427,9 @@ struct EffectsPanel: View {
     ///
     /// A switch, not an Amount: switched on, the picture IS the print, ink dots on paper
     /// and nothing else. The first version faded the print in over the photograph, and
-    /// everything short of 100 read as a texture laid over a colour picture. Mix is still
-    /// there for the in-between, but it starts at 100.
+    /// everything short of 100 read as a texture laid over a colour picture. The model's
+    /// Mix is left to part-strength Looks; a slider for it brought that look straight
+    /// back, so there is none.
     ///
     /// The rows past the switch are drawn only while it is on: off reaches no pixel, and
     /// nine rows that reach no pixel are nine rows of noise in a panel the photographer
@@ -531,15 +532,6 @@ struct EffectsPanel: View {
                                     + "cell, mottled ink and paper tooth. 0 is a "
                                     + "mathematically clean screen. Paper and solid "
                                     + "ink stay clean at any setting.")
-                    LumenSlider(title: "Mix",
-                                value: halftoneBinding("look.halftone.amount",
-                                                       get: { $0.amount },
-                                                       set: { $0.amount = $1 }),
-                                range: 0...100, hardRange: nil,
-                                defaultValue: CreativeHalftone.amountDefault,
-                                step: 1, decimals: 0, bipolar: false,
-                                help: "100 is the print and nothing else. Lower fades "
-                                    + "it back toward the photograph.")
                 }
             }
         }
