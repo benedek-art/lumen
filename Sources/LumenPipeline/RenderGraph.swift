@@ -372,8 +372,7 @@ public struct RenderGraph {
         return KernelLibrary.apply(KernelLibrary.halftoneKernel(halftone.mode),
                                    extent: extent,
                                    [image, CIVector(x: map.a, y: map.b, z: map.c, w: map.d),
-                                    CIVector(x: map.tx, y: map.ty),
-                                    vector(p.params0), vector(p.params1)]) ?? image
+                                    CIVector(x: map.tx, y: map.ty)] + p.map(vector)) ?? image
     }
 
     // MARK: - Creative LUT

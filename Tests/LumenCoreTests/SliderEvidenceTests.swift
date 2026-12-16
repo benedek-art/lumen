@@ -78,7 +78,10 @@ final class SliderEvidenceTests: XCTestCase {
         "geometry.reset": "section reset button",
         "geometry.revert": "action — revert geometry",
         "look.grain.reset": "section reset button",
+        "look.halftone.enabled": "toggle — the print on/off",
+        "look.halftone.ink": "menu picker — the Mono print's ink colour",
         "look.halftone.mode": "segmented picker — mono or CMYK",
+        "look.halftone.paper": "menu picker — the paper colour",
         "look.halftone.reset": "section reset button",
         "look.halftone.shape": "segmented picker — round, diamond or line",
         "look.lut.tap": "segmented picker — the LUT's declared space, display or log",
@@ -263,13 +266,17 @@ final class SliderEvidenceTests: XCTestCase {
         // The halftone has no sweep records: the 135 committed records were left
         // untouched when the stage landed. What pins it is a contract on both renderers.
         "look.halftone.amount": .contract(
-            "HalftoneScreenTests.testAmountBlendsTowardThePicture and "
+            "HalftoneScreenTests.testMixBlendsTowardThePicture and "
                 + "HalftoneGPUTests (macOS) — a linear blend against the stage input; "
                 + "a contract, not a sweep."),
         "look.halftone.size": .contract(
             "HalftoneScreenTests.testSizeMapsGeometrically and "
-                + "testTinyCellsFadeToContinuousTone — the pitch mapping and its "
+                + "testTinyCellsPrintTheFlatTone — the pitch mapping and its "
                 + "anti-moire floor; a contract, not a sweep."),
+        "look.halftone.contrast": .contract(
+            "HalftoneScreenTests.testContrastIsAnSCurveThatKeepsItsEnds and "
+                + "HalftoneGPUTests (macOS) at four contrasts against the reference; "
+                + "a contract, not a sweep."),
         "look.halftone.angle": .contract(
             "HalftoneGPUTests (macOS) at three angles against the reference; "
                 + "a contract, not a sweep."),
@@ -277,7 +284,7 @@ final class SliderEvidenceTests: XCTestCase {
             "HalftoneGPUTests (macOS) at softness 0, 10 and 30 against the reference; "
                 + "a contract, not a sweep."),
         "look.halftone.texture": .contract(
-            "HalftoneScreenTests.testTextureKeepsToneCloseAndChangesThePattern and "
+            "HalftoneScreenTests.testTextureChangesThePattern and "
                 + "testPaperAndSolidStayCleanUnderFullTexture; a contract, not a sweep."),
         "render.contrast": .record(["render.contrast"]),
         "render.skew": .record(["render.skew"]),
