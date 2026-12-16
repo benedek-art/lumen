@@ -134,7 +134,7 @@ class Publisher:
         if not size:
             raise ValueError("An empty bundle cannot be published")
         body = (f"commit: {commit}\nsha256: {digest}\n"
-                "Validated development build; published after explicit RAW and native UI qualification.")
+                "Development build; published automatically from a green run on main.")
         previous = copy.deepcopy(self.api.current())
         old_tag = self.api.tag() if previous is not None else None
         old_asset = None

@@ -10,7 +10,7 @@ def violations(workflow)
   return ['release publication must be a separate gated job'] unless publisher
   required = %w[app-bundle build-macos test-fast fixtures-linux engine-linux release-validation]
   errors << 'publisher must depend on every required check' unless Array(publisher['needs']).sort == required.sort
-  errors << 'only successful main runs may publish' unless publisher['if'] == "success() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_validated_release == true"
+  errors << 'only successful main runs may publish' unless publisher['if'] == "success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_validated_release == true))"
   errors << 'release opt-in must default to false' unless workflow.dig(true, 'workflow_dispatch', 'inputs', 'publish_validated_release', 'default') == false
   errors << 'publisher cannot continue after failure' if publisher['continue-on-error']
   # Branch pushes test each PR alone; only the pull_request trigger tests the merge
@@ -36,8 +36,8 @@ def violations(workflow)
     errors << 'publisher must invoke the staged script with explicit qualification'
   end
   errors << 'publisher must not delete or directly publish releases' if steps.any? { |s| s['run'].to_s.match?(/gh release|git push.*dev-latest/) }
-  expected_group = "ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.publish_validated_release && 'release' || 'validation' }}"
-  expected_cancel = "${{ !(github.event_name == 'workflow_dispatch' && inputs.publish_validated_release) }}"
+  expected_group = "ci-${{ github.ref }}"
+  expected_cancel = "${{ github.ref != 'refs/heads/main' }}"
   errors << 'qualified publishers must serialize without cancellation' unless workflow.dig('concurrency', 'group') == expected_group && workflow.dig('concurrency', 'cancel-in-progress') == expected_cancel
   errors << 'release failure mocks must run in required checks' unless Array(jobs.dig('fixtures-linux', 'steps')).any? { |s| s['run'] == 'python3 scripts/test-publish-staged-release.py' }
   required.each do |name|
@@ -121,7 +121,9 @@ mutations = [
   ->(w) { w['jobs']['publish-release']['steps'].find { |x| x['run'].to_s.include?('publish-staged-release') }['env']['LUMEN_PUBLISH_QUALIFIED'] = 'false' },
   ->(w) { w['jobs']['publish-release']['steps'] << { 'run' => 'gh release delete dev-latest --yes' } },
   ->(w) { w['concurrency']['cancel-in-progress'] = true },
-  ->(w) { w['concurrency']['group'] = 'ci-${{ github.ref }}' },
+  ->(w) { w['concurrency']['group'] = 'ci' },
+  ->(w) { w['concurrency']['cancel-in-progress'] = "${{ github.ref == 'refs/heads/main' }}" },
+  ->(w) { w['jobs']['publish-release']['if'] = "success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')" },
   ->(w) { w['jobs']['fixtures-linux']['steps'].reject! { |x| x['run'] == 'python3 scripts/test-publish-staged-release.py' } },
   ->(w) { w['jobs']['publish-release']['steps'].find { |x| x['run'].to_s.include?('publish-staged-release') }['if'] = 'false' }
 
