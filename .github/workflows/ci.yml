@@ -41,10 +41,12 @@ on:
 # burst of pushes queues rounds whose answers nobody will read by the time they land —
 # and the newest push, the only one that matters, waits behind all of them.
 concurrency:
-  # Qualification dispatches serialize separately: a new push must not cancel a
-  # publisher halfway through release/tag promotion. Ordinary builds still cancel.
-  group: ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.publish_validated_release && 'release' || 'validation' }}
-  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish_validated_release) }}
+  # Every green push to main publishes, so main runs queue instead of cancelling:
+  # a new push must not cancel a publisher halfway through release/tag promotion.
+  # GitHub keeps one pending run per group, so a burst still collapses to the newest.
+  # Other branches still cancel.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # Compile every target on macOS. This is the ONLY compiler that ever sees
@@ -146,7 +148,9 @@ jobs:
 
   publish-release:
     needs: [app-bundle, build-macos, test-fast, fixtures-linux, engine-linux, release-validation]
-    if: success() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_validated_release == true
+    # Owner's call (2026-12-16): installed copies update from every green main push.
+    # The manual dispatch input stays as a way to republish without a new commit.
+    if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_validated_release == true))
     runs-on: macos-15
     timeout-minutes: 10
     permissions:
