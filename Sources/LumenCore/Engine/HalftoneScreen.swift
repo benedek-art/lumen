@@ -20,6 +20,8 @@
 // separates in encoded sRGB with full grey-component replacement and prints the inks
 // multiplicatively on the paper in linear light, which is what overprinted transparent
 // inks do.
+// Every ink's area rolls off to a 90% maximum dot above 60%, as a plate is made, so
+// the deepest shadows keep a little paper and with it their detail.
 //
 // TEXTURE is four imperfections, all frame-anchored value noise from the grain's own
 // lattice hash (integer arithmetic below 2^24, so exact in float32 and in Double):
@@ -80,8 +82,27 @@ public struct HalftoneScreen: Equatable, Sendable {
     func monoCoverage(_ l: Double) -> Double {
         let span = paperLightness - inkLightness
         let safe = span >= 0 ? Swift.max(span, 0.05) : Swift.min(span, -0.05)
-        return Num.saturate((paperLightness - l) / safe)
+        return Self.maxDot(Num.saturate((paperLightness - l) / safe))
     }
+
+    /// The press's maximum dot: coverage rolls off smoothly above `maxDotKnee` and lands
+    /// on `maxDotArea` at full ink, so the deepest shadow still shows paper.
+    ///
+    /// Without it every tone below about 10% lightness printed solid, and a dark
+    /// photograph lost its hair, its clothes and its background into one slab of ink.
+    /// A real plate is made the same way — newsprint runs about 85–90% — which is why a
+    /// newspaper's blacks have detail. Below the knee the area is untouched, so the
+    /// midtones and highlights keep the tone they are solved for.
+    static func maxDot(_ a: Double) -> Double {
+        guard a > maxDotKnee else { return a }
+        let d = a - maxDotKnee
+        return a - maxDotCurve * d * d
+    }
+
+    static let maxDotKnee = 0.6
+    static let maxDotArea = 0.9
+    /// Chosen so the curve meets `maxDotArea` at 1 with the slope still positive (0.5).
+    static let maxDotCurve = (1 - maxDotArea) / ((1 - maxDotKnee) * (1 - maxDotKnee))
 
     /// The sRGB curve, both ways — what "perceived" means here, and the encoding a
     /// swatch is named in.
@@ -164,11 +185,12 @@ public struct HalftoneScreen: Equatable, Sendable {
             let e = RGB(Self.contrast(Self.encode(d.r), gain: contrastGain),
                         Self.contrast(Self.encode(d.g), gain: contrastGain),
                         Self.contrast(Self.encode(d.b), gain: contrastGain))
-            let k = 1 - e.maxComponent
-            let denom = Swift.max(1 - k, 1e-5)
-            let cy = Num.saturate(1 - e.r / denom)
-            let mg = Num.saturate(1 - e.g / denom)
-            let ye = Num.saturate(1 - e.b / denom)
+            let kRaw = 1 - e.maxComponent
+            let denom = Swift.max(1 - kRaw, 1e-5)
+            let k = Self.maxDot(kRaw)
+            let cy = Self.maxDot(Num.saturate(1 - e.r / denom))
+            let mg = Self.maxDot(Num.saturate(1 - e.g / denom))
+            let ye = Self.maxDot(Num.saturate(1 - e.b / denom))
             let kInk = Num.mix(screen(u, v, angle, k, cell: cell, salt: 0), k, 1 - fade)
             let cInk = Num.mix(screen(u, v, angle + Self.cyanOffset, cy, cell: cell,
                                       salt: 37), cy, 1 - fade)
@@ -337,7 +359,7 @@ public struct HalftoneScreen: Equatable, Sendable {
             float l = lumenHTContrast(lumenHTEncode(lum), gain);
             float span = pL - iL;
             float safe = (span >= 0.0) ? max(span, 0.05) : min(span, -0.05);
-            float a = clamp((pL - l) / safe, 0.0, 1.0);
+            float a = lumenHTMaxDot(clamp((pL - l) / safe, 0.0, 1.0));
             float ink = lumenHTScreen(u, v, theta, a, cell, soft, t, shape, 0.0);
             float printedInk = mix(ink, a, 1.0 - fade);
             vec3 screened = (paperC * (paper * (1.0 - printedInk)) + inkC * printedInk) * white;
@@ -350,9 +372,11 @@ public struct HalftoneScreen: Equatable, Sendable {
             vec3 e = vec3(lumenHTContrast(lumenHTEncode(d.r), gain),
                           lumenHTContrast(lumenHTEncode(d.g), gain),
                           lumenHTContrast(lumenHTEncode(d.b), gain));
-            float k = 1.0 - max(e.r, max(e.g, e.b));
-            float denom = max(1.0 - k, 0.00001);
+            float kRaw = 1.0 - max(e.r, max(e.g, e.b));
+            float denom = max(1.0 - kRaw, 0.00001);
+            float k = lumenHTMaxDot(kRaw);
             vec3 cmy = clamp(vec3(1.0) - e / denom, 0.0, 1.0);
+            cmy = vec3(lumenHTMaxDot(cmy.r), lumenHTMaxDot(cmy.g), lumenHTMaxDot(cmy.b));
             float kInk = mix(lumenHTScreen(u, v, theta, k, cell, soft, t, shape, 0.0), k, 1.0 - fade);
             float cInk = mix(lumenHTScreen(u, v, theta + \(f(cyanOffset)), cmy.r, cell, soft, t, shape, 37.0), cmy.r, 1.0 - fade);
             float mInk = mix(lumenHTScreen(u, v, theta + \(f(magentaOffset)), cmy.g, cell, soft, t, shape, 74.0), cmy.g, 1.0 - fade);
@@ -398,6 +422,10 @@ public struct HalftoneScreen: Equatable, Sendable {
         float lumenHTEncode(float x) {
             float v = clamp(x, 0.0, 1.0);
             return (v <= 0.0031308) ? 12.92 * v : 1.055 * pow(v, 1.0 / 2.4) - 0.055;
+        }
+        float lumenHTMaxDot(float a) {
+            float d = max(a - \(f(maxDotKnee)), 0.0);
+            return a - \(f(maxDotCurve)) * d * d;
         }
         float lumenHTContrast(float l, float gain) {
             float x = 2.0 * l - 1.0;

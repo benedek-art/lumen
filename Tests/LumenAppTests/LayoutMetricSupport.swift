@@ -420,8 +420,8 @@ enum SliderInventory {
     /// sheet's Percent, Width and Height (the percentage and box resize modes).
     /// 106 → 111 for the Effects panel's Halftone: Amount, Size, Angle, Softness and
     /// Texture. 111 → 112 when the halftone became a switch: Amount became Mix, and
-    /// Contrast joined.
-    static let callSiteCount = 112
+    /// Contrast joined. 112 → 111 when Mix left the panel.
+    static let callSiteCount = 111
 
     /// Every slider the app ships, resolved through its builder where the call site is
     /// a helper rather than a literal — `MaskPanel.adjustSlider`, `LookPanel.bipolarSlider`,
@@ -512,12 +512,11 @@ enum SliderInventory {
         SliderSpec("Amount", "EffectsPanel.swift:312", .developTop, 0...100, step: 1),
         SliderSpec("Size", "EffectsPanel.swift:323", .developTop, 0...100, step: 1),
         SliderSpec("Roughness", "EffectsPanel.swift:334", .developTop, 0...100, step: 1),
-        SliderSpec("Size", "EffectsPanel.swift:483", .developTop, 0...100, step: 1),
-        SliderSpec("Contrast", "EffectsPanel.swift:494", .developTop, -100...100, step: 1),
-        SliderSpec("Angle", "EffectsPanel.swift:504", .developTop, -90...90, step: 1),
-        SliderSpec("Softness", "EffectsPanel.swift:514", .developTop, 0...100, step: 1),
-        SliderSpec("Texture", "EffectsPanel.swift:522", .developTop, 0...100, step: 1),
-        SliderSpec("Mix", "EffectsPanel.swift:534", .developTop, 0...100, step: 1),
+        SliderSpec("Size", "EffectsPanel.swift:484", .developTop, 0...100, step: 1),
+        SliderSpec("Contrast", "EffectsPanel.swift:495", .developTop, -100...100, step: 1),
+        SliderSpec("Angle", "EffectsPanel.swift:505", .developTop, -90...90, step: 1),
+        SliderSpec("Softness", "EffectsPanel.swift:515", .developTop, 0...100, step: 1),
+        SliderSpec("Texture", "EffectsPanel.swift:523", .developTop, 0...100, step: 1),
 
         // Export sheet — a fixed-width host, so no resize can rescue it.
         SliderSpec("Quality", "ExportSheet.swift:594", .exportSheet, 0...100, step: 1),

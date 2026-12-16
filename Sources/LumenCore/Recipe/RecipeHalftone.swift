@@ -17,7 +17,9 @@ import Foundation
 ///
 ///   · **enabled** is the switch. Off renders nothing and costs nothing.
 ///   · **Mix** 0…100 (`mix` on the wire) fades the print back toward the photograph.
-///     Defaults to 100, where it is a print and nothing else.
+///     Defaults to 100, where it is a print and nothing else. No panel draws it: it is
+///     what a Look applied at part strength fades, and a slider for it invited exactly
+///     the photograph-with-a-texture look the switch exists to end.
 ///   · **Mode**: Mono (one ink on one paper) or CMYK (four process inks on the paper,
 ///     at the press's 15/75/0/45 angles, so the cells form rosettes).
 ///   · **Ink** and **Paper** are the two colours of a Mono print; CMYK uses the paper.
@@ -169,16 +171,18 @@ public struct CreativeHalftone: Codable, Equatable, Sendable {
     /// unknown name decodes to the default rather than failing the whole recipe.
     ///
     /// A block written before the switch had one key, `amount`, that was both: above 0
-    /// WAS on, and it blended the print over the photograph exactly as Mix does. So
-    /// a legacy `amount` reads as the Mix, and — only when there is no `enabled` key —
-    /// as the switch. A current block never writes `amount`, so dropping `enabled`
-    /// from one reads as off, the memberwise default, like every other key.
+    /// WAS on, and it blended the print over the photograph. A legacy `amount` reads
+    /// only as the switch — and only when there is no `enabled` key — and the block
+    /// comes in as a full print. Carrying its blend across as the Mix brought back the
+    /// exact look the switch was made to end: a photograph with a texture on it. A
+    /// current block never writes `amount`, so dropping `enabled` from one reads as
+    /// off, the memberwise default, like every other key.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let legacy = try decoder.container(keyedBy: LegacyKeys.self)
             .decodeIfPresent(Double.self, forKey: .amount)
         self.amount = try c.decodeIfPresent(Double.self, forKey: .amount)
-            ?? legacy ?? CreativeHalftone.amountDefault
+            ?? CreativeHalftone.amountDefault
         self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled)
             ?? ((legacy ?? 0) > 0)
         self.mode = (try c.decodeIfPresent(String.self, forKey: .mode))
